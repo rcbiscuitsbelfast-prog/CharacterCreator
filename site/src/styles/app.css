@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    @apply bg-white text-gray-900 antialiased dark:bg-gray-950 dark:text-gray-100;
+  }
+}
+
+/* Large-thumb range sliders: the input itself is a 48px touch target, the track
+   is drawn by the vendor pseudo-element so the thumb stays finger-sized. */
+@layer components {
+  .gf-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 48px;
+    background: transparent;
+    touch-action: pan-y;
+    cursor: pointer;
+  }
+
+  .gf-slider::-webkit-slider-runnable-track {
+    height: 12px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.12);
+    background-image: var(--gf-track, none);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+  }
+
+  .gf-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 32px;
+    height: 32px;
+    margin-top: -10px;
+    border-radius: 999px;
+    background: #f0a35e;
+    border: 3px solid #0b0d10;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.25),
+      0 3px 10px rgba(0, 0, 0, 0.65);
+  }
+
+  .gf-slider::-moz-range-track {
+    height: 12px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.12);
+    background-image: var(--gf-track, none);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+  }
+
+  .gf-slider::-moz-range-thumb {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: #f0a35e;
+    border: 3px solid #0b0d10;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.25),
+      0 3px 10px rgba(0, 0, 0, 0.65);
+  }
+
+  .gf-slider:focus-visible {
+    outline: 2px solid #f0a35e;
+    outline-offset: 4px;
+  }
+}
