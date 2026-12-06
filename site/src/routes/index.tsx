@@ -577,26 +577,8 @@ function Home() {
               </div>
 
               <p className="text-[0.8rem] leading-relaxed text-white/45">
-                One file with everything you have built — rigged, textured and ready to drop into
-                Unity, Unreal or Godot.
+                One file with everything you have built — rigged, textured and ready to import.
               </p>
-
-              <div className="rounded-2xl bg-white/[0.04] px-4 py-3 ring-1 ring-white/5">
-                <dl className="space-y-2">
-                  <ExportRow label="Body" value="Your build — height, weight, muscle, skin tone" />
-                  <ExportRow
-                    label="Face"
-                    value={
-                      character.face
-                        ? "Shaped to your photo, with your skin baked in"
-                        : "Base head — add a selfie on the Face tab"
-                    }
-                  />
-                  <ExportRow label="Hair" value={character.equipped.hair ?? "None"} />
-                  <ExportRow label="Outfit" value={outfitLabel} />
-                  <ExportRow label="Rig" value="53-bone skeleton, skinned and weighted" />
-                </dl>
-              </div>
 
               <button
                 type="button"
@@ -636,6 +618,23 @@ function Home() {
                   The file could not be built. {exportMessage}
                 </p>
               )}
+
+              <div className="rounded-2xl bg-white/[0.04] px-4 py-3 ring-1 ring-white/5">
+                <dl className="space-y-2">
+                  <ExportRow label="Body" value="Your build — height, weight, muscle, skin tone" />
+                  <ExportRow
+                    label="Face"
+                    value={
+                      character.face
+                        ? "Shaped to your photo, with your skin baked in"
+                        : "Base head — add a selfie on the Face tab"
+                    }
+                  />
+                  <ExportRow label="Hair" value={character.equipped.hair ?? "None"} />
+                  <ExportRow label="Outfit" value={outfitLabel} />
+                  <ExportRow label="Rig" value="53-bone skeleton, skinned and weighted" />
+                </dl>
+              </div>
 
               <p className="px-1 text-[0.7rem] leading-relaxed text-white/30">
                 Everything happens on your phone — the photo and the model never leave it.
