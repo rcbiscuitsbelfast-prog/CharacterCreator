@@ -50,6 +50,11 @@
   "jacket": 4096,
   "boots": 8192
  },
+ "projectableSlots": [
+  "top",
+  "bottom",
+  "shoes"
+ ],
  "bodyZoneAttribute": "_CCZONE",
  "default": [],
  "defaultUnderwear": {
@@ -292,7 +297,8 @@
    "bytes": 388104,
    "vertices": 810,
    "license": "CC0",
-   "source": "MakeHuman system assets: clothes/male_casualsuit04 (T-shirt of male_casualsuit04)"
+   "source": "MakeHuman system assets: clothes/male_casualsuit04 (T-shirt of male_casualsuit04)",
+   "projectable": true
   },
   {
    "id": "hoodie",
@@ -326,7 +332,8 @@
     "jeans": 154,
     "skirt": 175,
     "shorts": 154
-   }
+   },
+   "projectable": true
   },
   {
    "id": "jeans",
@@ -351,7 +358,8 @@
    "bytes": 428704,
    "vertices": 886,
    "license": "CC0",
-   "source": "MakeHuman system assets: clothes/male_casualsuit04 (jeans of male_casualsuit04)"
+   "source": "MakeHuman system assets: clothes/male_casualsuit04 (jeans of male_casualsuit04)",
+   "projectable": true
   },
   {
    "id": "shorts",
@@ -376,7 +384,8 @@
    "bytes": 242008,
    "vertices": 463,
    "license": "CC0",
-   "source": "MakeHuman system assets: clothes/male_casualsuit04 (jeans of male_casualsuit04, cut above the knee and widened toward the hem by this project; texture: the pack's atlas luminance + a stitched hem painted by this project)"
+   "source": "MakeHuman system assets: clothes/male_casualsuit04 (jeans of male_casualsuit04, cut above the knee and widened toward the hem by this project; texture: the pack's atlas luminance + a stitched hem painted by this project)",
+   "projectable": true
   },
   {
    "id": "skirt",
@@ -418,7 +427,8 @@
     "units": "metres, glTF Y-up",
     "limit": "arms,hips,thighs",
     "limitSlackPinned": 0.006
-   }
+   },
+   "projectable": true
   },
   {
    "id": "boots",
@@ -444,7 +454,8 @@
    "bytes": 696608,
    "vertices": 1664,
    "license": "CC0",
-   "source": "MakeHuman system assets: clothes/shoes03 (shoes03 (shoes + calf-high socks as the boot shaft; the strap buckles removed))"
+   "source": "MakeHuman system assets: clothes/shoes03 (shoes03 (shoes + calf-high socks as the boot shaft; the strap buckles removed))",
+   "projectable": true
   },
   {
    "id": "shoes",
@@ -470,7 +481,8 @@
    "bytes": 847684,
    "vertices": 1722,
    "license": "CC0",
-   "source": "MakeHuman system assets: clothes/shoes01 (shoes01 (shoes + socks))"
+   "source": "MakeHuman system assets: clothes/shoes01 (shoes01 (shoes + socks))",
+   "projectable": true
   },
   {
    "id": "jacket",

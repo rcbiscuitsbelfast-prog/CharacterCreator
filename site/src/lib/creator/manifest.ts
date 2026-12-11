@@ -17,6 +17,8 @@ export interface ClothingItem {
   layer?: number;
   hidesBodyZones?: string[];
   sex?: string;
+  /** True when a photo of the real garment can be projected onto it. */
+  projectable?: boolean;
 }
 
 export interface ClothingManifest {
@@ -24,6 +26,8 @@ export interface ClothingManifest {
   slots: string[];
   slotLabels?: Record<string, Record<string, string>>;
   bodyZones: Record<string, number>;
+  /** Slots whose items take a clothing photo (top, bottom, shoes). */
+  projectableSlots?: string[];
   items: ClothingItem[];
   defaultUnderwear?: Record<string, string[]>;
 }

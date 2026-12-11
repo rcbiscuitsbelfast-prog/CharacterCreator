@@ -13,6 +13,7 @@ import { applySkinTone, prepareSkinTone, type SkinTint } from "./skin";
 import { FaceBaker, setFacePhoto } from "./faceBake";
 import { HeadConform } from "./faceConform";
 import { attachPart, BodyZones, skinnedParts } from "./attach";
+import { DEFAULT_ALIGN, OutfitBaker, type OutfitAlign } from "./outfitBake";
 import {
   findClothing,
   findHair,
@@ -29,6 +30,7 @@ export type ViewerStatus = "loading" | "ready" | "error";
 export interface ViewerCallbacks {
   onStatus?: (status: ViewerStatus, detail?: string) => void;
   onHairStyles?: (styles: HairStyle[]) => void;
+  onClothingItems?: (items: ClothingItem[]) => void;
   onEquippedChange?: (equipped: CharacterEquipped) => void;
 }
 
@@ -68,6 +70,9 @@ export class CharacterViewer {
   private manifests: Manifests | null = null;
   private hairItems = new Map<string, THREE.SkinnedMesh[]>();
   private clothingItems = new Map<string, THREE.SkinnedMesh[]>();
+  /** Photo projection, per garment mesh, keyed by manifest item id. */
+  private outfitBakers = new Map<THREE.SkinnedMesh, OutfitBaker>();
+  private outfitPhotos = new Map<string, { canvas: HTMLCanvasElement; align: OutfitAlign }>();
   private equipSeq = 0;
   /** In-flight wardrobe load, so an export can wait for the outfit to land. */
   private equipPromise: Promise<void> = Promise.resolve();
@@ -135,6 +140,7 @@ export class CharacterViewer {
 
       this.manifests = manifests;
       this.callbacks.onHairStyles?.(manifests.hairStyles);
+      this.callbacks.onClothingItems?.(manifests.clothingItems);
 
       this.installBody(bodyGltf.scene);
       (globalThis as { __gritface?: CharacterViewer }).__gritface = this;
@@ -169,10 +175,13 @@ export class CharacterViewer {
 
     this.envTexture?.dispose();
     this.faceBaker?.dispose();
+    for (const baker of this.outfitBakers.values()) baker.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.hairItems.clear();
     this.clothingItems.clear();
+    this.outfitBakers.clear();
+    this.outfitPhotos.clear();
   }
 
   // ------------------------------------------------------------------- state
@@ -208,6 +217,30 @@ export class CharacterViewer {
   setProjectionSource(photo: HTMLCanvasElement | null): void {
     setFacePhoto(photo);
     if (this.state) this.faceBaker?.apply(this.state.face, this.state.morphs.skin_tone);
+  }
+
+  /**
+   * Put a photo of a real garment on the item's texture, or take it off with
+   * `null`. Alignment is applied live, so dragging a slider re-projects.
+   */
+  setOutfitPhoto(itemId: string, photo: HTMLCanvasElement | null, align: OutfitAlign = DEFAULT_ALIGN): void {
+    if (photo) this.outfitPhotos.set(itemId, { canvas: photo, align: { ...align } });
+    else this.outfitPhotos.delete(itemId);
+    this.applyOutfitPhoto(itemId);
+  }
+
+  /** How the photo currently sits on the garment, for the UI to re-open. */
+  getOutfitPhoto(itemId: string): { canvas: HTMLCanvasElement; align: OutfitAlign } | undefined {
+    return this.outfitPhotos.get(itemId);
+  }
+
+  private applyOutfitPhoto(itemId: string): void {
+    const entry = this.outfitPhotos.get(itemId);
+    const meshes = this.clothingItems.get(itemId) ?? [];
+    for (const mesh of meshes) {
+      const baker = this.outfitBakers.get(mesh);
+      baker?.apply(entry?.canvas ?? null, entry?.align ?? DEFAULT_ALIGN);
+    }
   }
 
   /** What the scene is about to write: visible meshes, skin roots, unique bones. */
@@ -303,7 +336,7 @@ export class CharacterViewer {
     this.root.updateMatrixWorld(true);
   }
 
-  private async loadItem(file: string): Promise<THREE.SkinnedMesh[]> {
+  private async loadItem(file: string, projectable = false): Promise<THREE.SkinnedMesh[]> {
     const gltf = await this.loader.loadAsync(`${MODEL_ROOT}/${file}`);
     const body = this.bodyMesh;
     if (!body) throw new Error("body not ready");
@@ -313,6 +346,13 @@ export class CharacterViewer {
       resetWeights(mesh);
       applyWeights(mesh, this.weights);
       mesh.visible = false;
+      // Garments can wear a photo; hair cannot.
+      if (projectable) {
+        const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+        if (material && (material as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+          this.outfitBakers.set(mesh, new OutfitBaker(mesh, material as THREE.MeshStandardMaterial));
+        }
+      }
     }
     return meshes;
   }
@@ -341,7 +381,7 @@ export class CharacterViewer {
     for (const item of worn) {
       if (this.clothingItems.has(item.id)) continue;
       jobs.push(
-        this.loadItem(item.file)
+        this.loadItem(item.file, item.projectable === true)
           .then((meshes) => void this.clothingItems.set(item.id, meshes))
           .catch((error) => console.warn(`clothing ${item.id} failed`, error)),
       );
@@ -359,6 +399,10 @@ export class CharacterViewer {
       const shown = wornIds.has(id);
       for (const mesh of meshes) mesh.visible = shown;
     }
+
+    // A garment loaded this round has no texture yet: project its photo now
+    // that the mesh exists.
+    for (const item of worn) this.applyOutfitPhoto(item.id);
 
     let mask = 0;
     for (const item of worn) {

@@ -12,7 +12,8 @@ import {
   type MorphKey,
 } from "~/lib/creator/state";
 import { BUILD_PRESETS, START_PRESETS, isPresetActive, type Preset } from "~/lib/creator/presets";
-import type { HairStyle } from "~/lib/creator/manifest";
+import { labelOf, type ClothingItem, type HairStyle } from "~/lib/creator/manifest";
+import type { OutfitAlign } from "~/lib/creator/outfitBake";
 import type { CharacterViewer, ViewMode } from "~/lib/creator/viewer";
 
 export const Route = createFileRoute("/")({
@@ -64,6 +65,15 @@ interface Axis {
   track?: string;
 }
 
+/** The three wardrobe slots the Outfit tab dresses, and the manifest slot each reads. */
+const OUTFIT_SLOTS: { key: "top" | "bottom" | "feet"; label: string; manifestSlot: string }[] = [
+  { key: "top", label: "Tops", manifestSlot: "top" },
+  { key: "bottom", label: "Bottoms", manifestSlot: "bottom" },
+  { key: "feet", label: "Feet", manifestSlot: "shoes" },
+];
+
+const ALIGN_DEFAULT: OutfitAlign = { x: 0, y: 0, scale: 1 };
+
 const AXES: Axis[] = [
   { key: "height", label: "Height", low: "Short", high: "Tall" },
   { key: "muscle", label: "Muscle", low: "Slim", high: "Buff" },
@@ -95,6 +105,19 @@ function Home() {
   const [exportPhase, setExportPhase] = useState<"idle" | "working" | "done" | "error">("idle");
   const [exportMessage, setExportMessage] = useState("");
 
+  // Outfit tab: the wardrobe, the slot on show, and one photo per garment.
+  const [clothing, setClothing] = useState<ClothingItem[]>([]);
+  const [outfitSlot, setOutfitSlot] = useState<"top" | "bottom" | "feet">("top");
+  const [outfitPhotos, setOutfitPhotos] = useState<Record<string, { dataUrl: string; align: OutfitAlign }>>(
+    {},
+  );
+  const [outfitBusy, setOutfitBusy] = useState<string | null>(null);
+  const [outfitError, setOutfitError] = useState("");
+  const outfitFileRef = useRef<HTMLInputElement>(null);
+  const pendingOutfit = useRef<{ slot: "top" | "bottom" | "feet"; item: string } | null>(null);
+  /** The garment the picker would photograph right now, if no button started it. */
+  const outfitTargetRef = useRef<{ slot: "top" | "bottom" | "feet"; item: string } | null>(null);
+
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -115,6 +138,10 @@ function Home() {
         onHairStyles: (styles) => {
           if (disposed) return;
           setHairs(styles);
+        },
+        onClothingItems: (items) => {
+          if (disposed) return;
+          setClothing(items);
         },
       });
       viewerRef.current = viewer;
@@ -157,6 +184,66 @@ function Home() {
     },
     [commit],
   );
+
+  // ------------------------------------------------------------------ outfit
+
+  const onGarment = useCallback(
+    (slot: "top" | "bottom" | "feet", id: string | null) => {
+      commit(withEquipped(stateRef.current, slot, id));
+      viewerRef.current?.setView("full");
+    },
+    [commit],
+  );
+
+  const onPickOutfitPhoto = useCallback((slot: "top" | "bottom" | "feet", item: string) => {
+    pendingOutfit.current = { slot, item };
+    setOutfitError("");
+    outfitFileRef.current?.click();
+  }, []);
+
+  const onOutfitFileChosen = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Reset so choosing the same photo twice still fires a change.
+    event.target.value = "";
+    const pending = pendingOutfit.current ?? outfitTargetRef.current;
+    pendingOutfit.current = null;
+    if (!file || !pending) return;
+
+    setOutfitError("");
+    setOutfitBusy(pending.item);
+    try {
+      const { preparePhoto } = await import("~/lib/creator/faceDetect");
+      const prepared = await preparePhoto(file);
+      const align = ALIGN_DEFAULT;
+      viewerRef.current?.setOutfitPhoto(pending.item, prepared.canvas, align);
+      setOutfitPhotos((prev) => ({ ...prev, [pending.item]: { dataUrl: prepared.dataUrl, align } }));
+    } catch (cause) {
+      setOutfitError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setOutfitBusy(null);
+    }
+  }, []);
+
+  const onAlign = useCallback(
+    (item: string, patch: Partial<OutfitAlign>) => {
+      const entry = outfitPhotos[item];
+      if (!entry) return;
+      const align = { ...entry.align, ...patch };
+      const canvas = viewerRef.current?.getOutfitPhoto(item)?.canvas;
+      if (canvas) viewerRef.current?.setOutfitPhoto(item, canvas, align);
+      setOutfitPhotos((prev) => ({ ...prev, [item]: { ...prev[item], align } }));
+    },
+    [outfitPhotos],
+  );
+
+  const onRemoveOutfitPhoto = useCallback((item: string) => {
+    viewerRef.current?.setOutfitPhoto(item, null);
+    setOutfitPhotos((prev) => {
+      const next = { ...prev };
+      delete next[item];
+      return next;
+    });
+  }, []);
 
   const onTab = useCallback((next: TabId) => {
     setTab(next);
@@ -273,6 +360,19 @@ function Home() {
     ]
       .filter(Boolean)
       .join(" · ") || "None";
+
+  // What the Outfit tab is showing: the slot on screen, its staged garments, the
+  // one being worn, and the photo (if any) projected onto it.
+  const outfitDef = OUTFIT_SLOTS.find((s) => s.key === outfitSlot) ?? OUTFIT_SLOTS[0];
+  const outfitOptions = clothing.filter((item) => item.slot === outfitDef.manifestSlot);
+  const outfitSelected =
+    outfitOptions.find((item) => item.id === character.equipped[outfitDef.key]) ?? null;
+  const outfitPhoto = outfitSelected ? outfitPhotos[outfitSelected.id] : undefined;
+  // Kept in a ref so the file picker always knows what it is photographing,
+  // even when the OS hands the file back without the button being tapped again.
+  outfitTargetRef.current = outfitSelected
+    ? { slot: outfitDef.key, item: outfitSelected.id }
+    : null;
 
   return (
     <main className="flex h-dvh w-full flex-col overflow-hidden overscroll-none bg-[#0b0d10] text-neutral-100 select-none">
@@ -558,12 +658,206 @@ function Home() {
           )}
 
           {tab === "outfit" && (
-            <div className="space-y-4">
-              <h1 className="text-lg font-semibold tracking-tight text-white">Outfit</h1>
-              <p className="text-[0.8rem] leading-relaxed text-white/45">
-                Tops, bottoms, shoes and outerwear land here next. The character is wearing briefs and{" "}
-                {character.equipped.hair ?? "no hairstyle"} today.
-              </p>
+            <div className="space-y-3">
+              <input
+                ref={outfitFileRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={onOutfitFileChosen}
+                className="hidden"
+                aria-label="Take or upload a photo of your garment"
+              />
+
+              <div className="flex items-baseline justify-between">
+                <h1 className="text-lg font-semibold tracking-tight text-white">Outfit</h1>
+                <span className="rounded-full bg-white/5 px-2.5 py-1 text-[0.6rem] font-semibold tracking-wider text-white/40 ring-1 ring-white/10">
+                  BRIEFS ON
+                </span>
+              </div>
+
+              <div
+                role="tablist"
+                aria-label="Garment slot"
+                className="grid grid-cols-3 gap-1 rounded-2xl bg-black/40 p-1 ring-1 ring-white/10"
+              >
+                {OUTFIT_SLOTS.map((slot) => {
+                  const active = slot.key === outfitSlot;
+                  return (
+                    <button
+                      key={slot.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setOutfitSlot(slot.key)}
+                      className={`min-h-[40px] rounded-xl text-[0.78rem] font-semibold transition-colors ${
+                        active
+                          ? "bg-white/10 text-white ring-1 ring-white/15"
+                          : "text-white/45 active:bg-white/5"
+                      }`}
+                    >
+                      {slot.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onGarment(outfitDef.key, null)}
+                  aria-pressed={!outfitSelected}
+                  className={`flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[0.66rem] font-medium transition-colors ${
+                    !outfitSelected
+                      ? "bg-[#f0a35e]/20 text-white ring-2 ring-[#f0a35e]"
+                      : "bg-white/5 text-white/55 ring-1 ring-white/10 active:bg-white/10"
+                  }`}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden className={`h-5 w-5 ${!outfitSelected ? "fill-[#f0a35e]" : "fill-white/35"}`}>
+                    <path d="M5.4 5.4 12 12l6.6-6.6 1.4 1.4L13.4 13.4 20 20l-1.4 1.4L12 14.8 5.4 21.4 4 20l6.6-6.6L4 6.8 5.4 5.4Z" />
+                  </svg>
+                  <span className="leading-tight">None</span>
+                </button>
+
+                {outfitOptions.map((item) => {
+                  const selected = character.equipped[outfitDef.key] === item.id;
+                  const hasPhoto = Boolean(outfitPhotos[item.id]);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onGarment(outfitDef.key, item.id)}
+                      aria-pressed={selected}
+                      className={`relative flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[0.66rem] font-medium transition-colors ${
+                        selected
+                          ? "bg-[#f0a35e]/20 text-white ring-2 ring-[#f0a35e]"
+                          : "bg-white/5 text-white/55 ring-1 ring-white/10 active:bg-white/10"
+                      }`}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden className={`h-5 w-5 ${selected ? "fill-[#f0a35e]" : "fill-white/35"}`}>
+                        <path d="M9.2 3.5h5.6l4.7 2.6-1.7 3.4-1.9-.9V21H7.1V8.6l-1.9.9-1.7-3.4 4.7-2.6Z" />
+                      </svg>
+                      <span className="leading-tight">{labelOf(item)}</span>
+                      {hasPhoto && (
+                        <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#f0a35e]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {outfitOptions.length === 0 && status === "ready" && (
+                <p className="px-1 text-[0.7rem] text-white/35">Nothing staged in this slot yet.</p>
+              )}
+
+              {outfitSelected ? (
+                outfitSelected.projectable ? (
+                  <div className="overflow-hidden rounded-2xl bg-white/[0.04] ring-1 ring-white/5">
+                    {outfitPhoto ? (
+                      <div className="flex items-center gap-2.5 p-2.5">
+                        <img
+                          src={outfitPhoto.dataUrl}
+                          alt={`The photo on your ${labelOf(outfitSelected).toLowerCase()}`}
+                          className="h-14 w-14 shrink-0 rounded-xl object-cover ring-1 ring-white/10"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[0.76rem] font-semibold text-white">
+                            {labelOf(outfitSelected)} · your photo
+                          </p>
+                          <p className="mt-0.5 text-[0.63rem] leading-snug text-white/40">
+                            Slide it into place below.
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 flex-col gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onPickOutfitPhoto(outfitDef.key, outfitSelected.id)}
+                            className="rounded-lg bg-white/8 px-2.5 py-1.5 text-[0.62rem] font-semibold text-white/80 ring-1 ring-white/10 active:bg-white/15"
+                          >
+                            Retake
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveOutfitPhoto(outfitSelected.id)}
+                            className="rounded-lg bg-white/5 px-2.5 py-1.5 text-[0.62rem] font-semibold text-white/45 ring-1 ring-white/10 active:bg-white/10"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onPickOutfitPhoto(outfitDef.key, outfitSelected.id)}
+                        disabled={outfitBusy === outfitSelected.id}
+                        className="flex w-full flex-col items-center gap-1.5 px-4 py-5 active:bg-white/[0.06] disabled:opacity-60"
+                      >
+                        {outfitBusy === outfitSelected.id ? (
+                          <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/25 border-t-[#f0a35e]" />
+                        ) : (
+                          <svg viewBox="0 0 24 24" aria-hidden className="h-7 w-7 fill-[#f0a35e]">
+                            <path d="M9 3.5 7.6 5.4H5A2.3 2.3 0 0 0 2.7 7.7v9.2A2.3 2.3 0 0 0 5 19.2h14a2.3 2.3 0 0 0 2.3-2.3V7.7A2.3 2.3 0 0 0 19 5.4h-2.6L15 3.5H9Zm3 4.6a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
+                          </svg>
+                        )}
+                        <span className="text-[0.82rem] font-semibold text-white">
+                          {outfitBusy === outfitSelected.id
+                            ? "Reading the photo…"
+                            : `Photograph your ${labelOf(outfitSelected).toLowerCase()}`}
+                        </span>
+                        <span className="px-2 text-center text-[0.63rem] leading-snug text-white/40">
+                          Lay it flat and fill the frame. It is read here on your phone.
+                        </span>
+                      </button>
+                    )}
+
+                    {outfitPhoto && (
+                      <div className="space-y-0.5 border-t border-white/5 px-3 pt-1 pb-1.5">
+                        <AlignSlider
+                          label="Left / right"
+                          min={-0.5}
+                          max={0.5}
+                          step={0.01}
+                          value={outfitPhoto.align.x}
+                          format={(v) => `${Math.round(v * 200)}%`}
+                          onChange={(v) => onAlign(outfitSelected.id, { x: v })}
+                        />
+                        <AlignSlider
+                          label="Up / down"
+                          min={-0.5}
+                          max={0.5}
+                          step={0.01}
+                          value={outfitPhoto.align.y}
+                          format={(v) => `${Math.round(v * 200)}%`}
+                          onChange={(v) => onAlign(outfitSelected.id, { y: v })}
+                        />
+                        <AlignSlider
+                          label="Size"
+                          min={0.5}
+                          max={2}
+                          step={0.02}
+                          value={outfitPhoto.align.scale}
+                          format={(v) => `×${v.toFixed(2)}`}
+                          onChange={(v) => onAlign(outfitSelected.id, { scale: v })}
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="rounded-2xl bg-white/[0.04] px-4 py-3 text-[0.72rem] leading-relaxed text-white/40 ring-1 ring-white/5">
+                    {labelOf(outfitSelected)} ships with its own texture — no photo projection on this one.
+                  </p>
+                )
+              ) : (
+                <p className="rounded-2xl border-2 border-dashed border-white/10 px-4 py-5 text-center text-[0.72rem] leading-relaxed text-white/35">
+                  Pick a garment above, then photograph your own to wear it. Briefs stay on under everything.
+                </p>
+              )}
+
+              {outfitError && (
+                <p className="rounded-2xl bg-red-950/50 px-4 py-2.5 text-[0.7rem] leading-relaxed text-red-200 ring-1 ring-red-500/25">
+                  That photo could not be read. {outfitError}
+                </p>
+              )}
             </div>
           )}
 
@@ -644,6 +938,53 @@ function Home() {
         </div>
       </section>
     </main>
+  );
+}
+
+/**
+ * One alignment slider: the photo's X, Y or size on the garment. Drags re-project
+ * the photo live, so the model above is the preview.
+ */
+function AlignSlider({
+  label,
+  min,
+  max,
+  step,
+  value,
+  format,
+  onChange,
+}: {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  format: (value: number) => string;
+  onChange: (value: number) => void;
+}) {
+  const filled = ((value - min) / (max - min)) * 100;
+  const style = {
+    "--gf-track": `linear-gradient(to right, #f0a35e ${filled}%, rgba(255,255,255,0.12) ${filled}%)`,
+  } as CSSProperties;
+
+  return (
+    <div>
+      <div className="flex items-baseline justify-between">
+        <span className="text-[0.7rem] font-medium tracking-wide text-white/65">{label}</span>
+        <span className="text-[0.62rem] tabular-nums text-white/35">{format(value)}</span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-label={label}
+        onChange={(event) => onChange(event.target.valueAsNumber)}
+        className="gf-slider -mt-1"
+        style={style}
+      />
+    </div>
   );
 }
 

@@ -351,7 +351,7 @@ function projectFace(
 }
 
 /** Box-blur the hard mask into a soft edge, two separable passes each way. */
-function feather(mask: Float32Array, size: number, radius: number): Float32Array {
+export function feather(mask: Float32Array, size: number, radius: number): Float32Array {
   const a = new Float32Array(mask);
   const b = new Float32Array(mask.length);
   for (let pass = 0; pass < 2; pass++) {
