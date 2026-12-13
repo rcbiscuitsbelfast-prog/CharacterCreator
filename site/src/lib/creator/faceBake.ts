@@ -26,6 +26,7 @@ import {
   type Texture,
 } from "three";
 
+import { gradedImage } from "./grade";
 import type { FaceData } from "./state";
 
 export const FACE_TEXTURE_SIZE = 512;
@@ -257,9 +258,12 @@ function projectFace(
   const photoCx = boxX + boxW / 2;
   const photoBottom = boxY + boxH;
 
-  const photoWidth = photo.width;
-  const photoHeight = photo.height;
-  const photoContext = photo.getContext("2d", { willReadFrequently: true });
+  // The selfie is graded here, once, before it is sampled: the projection then
+  // carries the grade and the composite below is never graded again.
+  const graded = gradedImage(photo) ?? photo;
+  const photoWidth = graded.width;
+  const photoHeight = graded.height;
+  const photoContext = graded.getContext("2d", { willReadFrequently: true });
   if (!photoContext) return null;
   const source = photoContext.getImageData(0, 0, photoWidth, photoHeight).data;
 

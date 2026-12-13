@@ -89,6 +89,18 @@ export function computeWeights(morphs: CharacterMorphs, available: Set<string>):
     base.set(axis.pos, pos);
   }
 
+  // A very heavy figure is also a soft one. `weight_max` alone only thickens the
+  // torso and still reads firm; it is the weight_max x muscle_min pairing that
+  // gives the genuinely fat silhouette, so the low-muscle macro is blended in as
+  // the weight axis climbs past the middle. It only takes the room the player's
+  // own muscle setting leaves, so "Muscular" at full weight is a strongman and
+  // not a tug of war between the two sliders.
+  const heaviness = Math.min(1, Math.max(0, ((morphs.weight ?? 0.5) - 0.55) / 0.45));
+  if (heaviness > 0) {
+    const room = 1 - (base.get("muscle_max") ?? 0);
+    base.set("muscle_min", Math.max(base.get("muscle_min") ?? 0, heaviness * room));
+  }
+
   const out = new Map<string, number>();
   for (const [name, value] of base) {
     if (available.has(name)) out.set(name, Math.min(1, Math.max(0, value)));

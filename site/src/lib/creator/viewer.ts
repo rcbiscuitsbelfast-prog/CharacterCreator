@@ -14,6 +14,7 @@ import { FaceBaker, setFacePhoto } from "./faceBake";
 import { HeadConform } from "./faceConform";
 import { attachPart, BodyZones, skinnedParts } from "./attach";
 import { DEFAULT_ALIGN, OutfitBaker, type OutfitAlign } from "./outfitBake";
+import { gradeObject } from "./grade";
 import {
   findClothing,
   findHair,
@@ -323,6 +324,10 @@ export class CharacterViewer {
       resetWeights(part);
     }
 
+    // The grade lands on the shipped albedos here, before anything composites
+    // over them, so the face bake inherits graded skin and never re-grades it.
+    gradeObject(scene);
+
     this.headBone = this.bodyMesh.skeleton.bones.find((b) => b.name === "head") ?? null;
     this.neckBone = this.bodyMesh.skeleton.bones.find((b) => b.name === "neck_01") ?? null;
 
@@ -343,6 +348,8 @@ export class CharacterViewer {
 
     const meshes = attachPart(gltf.scene, body);
     for (const mesh of meshes) {
+      // Hair and garments get the same grade as the body, once, on install.
+      gradeObject(mesh);
       resetWeights(mesh);
       applyWeights(mesh, this.weights);
       mesh.visible = false;

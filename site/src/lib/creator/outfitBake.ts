@@ -26,6 +26,7 @@ import {
 } from "three";
 
 import { feather } from "./faceBake";
+import { gradedImage } from "./grade";
 
 export const OUTFIT_TEXTURE_SIZE = 512;
 
@@ -218,8 +219,11 @@ function projectGarment(
   const centerX = (minX + maxX) / 2;
   const centerY = (minY + maxY) / 2;
 
-  const photoWidth = photo.width;
-  const photoHeight = photo.height;
+  // The outfit photo is graded here, once, before it is sampled: the projection
+  // carries the grade, so a re-bake on a slider drag never grades twice.
+  const graded = gradedImage(photo) ?? photo;
+  const photoWidth = graded.width;
+  const photoHeight = graded.height;
   if (photoWidth < 2 || photoHeight < 2) return null;
 
   // Cover fit: the garment's box is mapped onto a rect of the photo with the
@@ -229,7 +233,7 @@ function projectGarment(
   const uSpan = (rectWidth / photoWidth) * Math.max(0.05, align.scale);
   const vSpan = (rectWidth / garmentAspect / photoHeight) * Math.max(0.05, align.scale);
 
-  const photoContext = photo.getContext("2d", { willReadFrequently: true });
+  const photoContext = graded.getContext("2d", { willReadFrequently: true });
   if (!photoContext) return null;
   const source = photoContext.getImageData(0, 0, photoWidth, photoHeight).data;
 

@@ -11,7 +11,17 @@ import {
   type CharacterState,
   type MorphKey,
 } from "~/lib/creator/state";
-import { BUILD_PRESETS, START_PRESETS, isPresetActive, type Preset } from "~/lib/creator/presets";
+import {
+  AGE_PRESETS,
+  BUILD_PRESETS,
+  GENDER_PRESETS,
+  HEIGHT_PRESETS,
+  MUSCLE_PRESETS,
+  SKIN_PRESETS,
+  SKIN_TRACK,
+  isPresetActive,
+  type Preset,
+} from "~/lib/creator/presets";
 import { labelOf, type ClothingItem, type HairStyle } from "~/lib/creator/manifest";
 import type { OutfitAlign } from "~/lib/creator/outfitBake";
 import type { CharacterViewer, ViewMode } from "~/lib/creator/viewer";
@@ -57,12 +67,22 @@ const TABS: { id: TabId; label: string; view: ViewMode; icon: ReactNode }[] = [
   },
 ];
 
-interface Axis {
+/** The fine slider that sits under an option row, if that axis has one. */
+interface SectionSlider {
   key: MorphKey;
-  label: string;
   low: string;
   high: string;
   track?: string;
+}
+
+/** One labelled sub-section of the Body & Hair tab: chips, then its slider. */
+interface BodySection {
+  id: string;
+  title: string;
+  presets: Preset[];
+  slider?: SectionSlider;
+  /** Swatch chips (skin tone) rather than text chips. */
+  swatches?: boolean;
 }
 
 /** The three wardrobe slots the Outfit tab dresses, and the manifest slot each reads. */
@@ -74,19 +94,47 @@ const OUTFIT_SLOTS: { key: "top" | "bottom" | "feet"; label: string; manifestSlo
 
 const ALIGN_DEFAULT: OutfitAlign = { x: 0, y: 0, scale: 1 };
 
-const AXES: Axis[] = [
-  { key: "height", label: "Height", low: "Short", high: "Tall" },
-  { key: "muscle", label: "Muscle", low: "Slim", high: "Buff" },
-  { key: "weight", label: "Weight", low: "Lean", high: "Heavy" },
+/**
+ * The Body & Hair tab, grouped by axis instead of by preset family: who the
+ * figure is (gender, age), then how it is built (weight, height, muscle), then
+ * tone. Each group owns one axis, so its chips are exclusive and its slider
+ * stays in the same card — the chips are shortcuts, never a replacement.
+ */
+const BODY_SECTIONS: BodySection[] = [
+  { id: "gender", title: "Gender", presets: GENDER_PRESETS },
   {
-    key: "skin_tone",
-    label: "Skin tone",
-    low: "Fair",
-    high: "Deep",
-    track:
-      "linear-gradient(to right, #f4d8c3, #e9c3a5, #d6a481, #b27c58, #8b5738, #5c3924)",
+    id: "age",
+    title: "Age",
+    presets: AGE_PRESETS,
+    slider: { key: "age", low: "Child", high: "Old" },
+  },
+  {
+    id: "build",
+    title: "Build",
+    presets: BUILD_PRESETS,
+    slider: { key: "weight", low: "Lean", high: "Very fat" },
+  },
+  {
+    id: "height",
+    title: "Height",
+    presets: HEIGHT_PRESETS,
+    slider: { key: "height", low: "Short", high: "Tall" },
+  },
+  {
+    id: "muscle",
+    title: "Muscle",
+    presets: MUSCLE_PRESETS,
+    slider: { key: "muscle", low: "Lean", high: "Buff" },
+  },
+  {
+    id: "skin",
+    title: "Skin tone",
+    presets: SKIN_PRESETS,
+    swatches: true,
+    slider: { key: "skin_tone", low: "Fair", high: "Deep", track: SKIN_TRACK },
   },
 ];
+
 
 function Home() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -441,8 +489,15 @@ function Home() {
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {tab === "body" && (
             <div className="space-y-4">
-              <PresetRow title="Start from" presets={START_PRESETS} morphs={character.morphs} onPick={onPreset} />
-              <PresetRow title="Build" presets={BUILD_PRESETS} morphs={character.morphs} onPick={onPreset} />
+              {BODY_SECTIONS.map((section) => (
+                <MorphSection
+                  key={section.id}
+                  section={section}
+                  morphs={character.morphs}
+                  onPick={onPreset}
+                  onMorph={onMorph}
+                />
+              ))}
 
               <div>
                 <h2 className="px-1 text-[0.8rem] font-semibold tracking-wide text-white/85">Hairstyle</h2>
@@ -472,42 +527,6 @@ function Home() {
                 {hairs.length === 0 && status === "ready" && (
                   <p className="mt-2 px-1 text-[0.7rem] text-white/35">No hairstyles staged.</p>
                 )}
-              </div>
-
-              <div className="space-y-3">
-                {AXES.map((axis) => {
-                  const value = character.morphs[axis.key];
-                  const style = {
-                    "--gf-track": axis.track ?? `linear-gradient(to right, #f0a35e ${value * 100}%, rgba(255,255,255,0.12) ${value * 100}%)`,
-                  } as CSSProperties;
-                  return (
-                    <div key={axis.key} className="rounded-2xl bg-white/[0.04] px-4 pt-2.5 pb-0.5 ring-1 ring-white/5">
-                      <div className="flex items-baseline justify-between">
-                        <span className="text-[0.8rem] font-semibold tracking-wide text-white/85">
-                          {axis.label}
-                        </span>
-                        <span className="text-[0.65rem] tabular-nums text-white/35">
-                          {Math.round(value * 100)}
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.01}
-                        value={value}
-                        aria-label={axis.label}
-                        onChange={(e) => onMorph(axis.key, e.target.valueAsNumber)}
-                        className="gf-slider -mt-1"
-                        style={style}
-                      />
-                      <div className="flex justify-between text-[0.6rem] uppercase tracking-wider text-white/25">
-                        <span>{axis.low}</span>
-                        <span>{axis.high}</span>
-                      </div>
-                    </div>
-                  );
-                })}
               </div>
 
               <p className="px-1 text-[0.7rem] leading-relaxed text-white/30">
@@ -1001,35 +1020,71 @@ function ExportRow({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * A row of one-tap presets. Chips scroll sideways rather than wrapping, so five
- * build options never push the sliders off a 390px-wide screen. A chip reads as
- * selected only while every morph it owns still matches, so nudging a slider
- * afterwards clears the highlight instead of lying about it.
+ * One labelled sub-section of the Body & Hair tab: an exclusive row of chips for
+ * its axis, then that axis's slider (if it has one) in the same card. Chips are
+ * shortcuts — they scroll sideways on a 390px screen, and the slider underneath
+ * is always reachable, so the fine control is never taken away.
  */
-function PresetRow({
-  title,
-  presets,
+function MorphSection({
+  section,
   morphs,
   onPick,
+  onMorph,
 }: {
-  title: string;
-  presets: Preset[];
+  section: BodySection;
   morphs: CharacterMorphs;
   onPick: (preset: Preset) => void;
+  onMorph: (key: MorphKey, value: number) => void;
 }) {
+  const slider = section.slider;
+  const value = slider ? morphs[slider.key] : 0;
+  const style = slider
+    ? ({
+        "--gf-track":
+          slider.track ??
+          `linear-gradient(to right, #f0a35e ${value * 100}%, rgba(255,255,255,0.12) ${value * 100}%)`,
+      } as CSSProperties)
+    : undefined;
+
   return (
-    <div>
-      <h2 className="px-1 text-[0.8rem] font-semibold tracking-wide text-white/85">{title}</h2>
+    <div className="rounded-2xl bg-white/[0.04] px-4 pt-3 pb-2 ring-1 ring-white/5">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-[0.8rem] font-semibold tracking-wide text-white/85">{section.title}</h2>
+        {slider && (
+          <span className="text-[0.65rem] tabular-nums text-white/35">{Math.round(value * 100)}</span>
+        )}
+      </div>
+
       <div className="mt-2 -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {presets.map((preset) => {
+        {section.presets.map((preset) => {
           const active = isPresetActive(preset, morphs);
+          if (preset.swatch) {
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => onPick(preset)}
+                aria-pressed={active}
+                aria-label={preset.label}
+                title={preset.label}
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform ${
+                  active ? "ring-2 ring-[#f0a35e] ring-offset-2 ring-offset-[#161310]" : "ring-1 ring-white/15"
+                }`}
+              >
+                <span
+                  className="h-8 w-8 rounded-full"
+                  style={{ backgroundColor: preset.swatch }}
+                />
+              </button>
+            );
+          }
           return (
             <button
               key={preset.id}
               type="button"
               onClick={() => onPick(preset)}
               aria-pressed={active}
-              className={`min-h-[48px] shrink-0 rounded-full px-4 text-[0.8rem] font-semibold transition-colors ${
+              className={`min-h-[44px] shrink-0 rounded-full px-4 text-[0.8rem] font-semibold transition-colors ${
                 active
                   ? "bg-[#f0a35e]/20 text-white ring-2 ring-[#f0a35e]"
                   : "bg-white/5 text-white/60 ring-1 ring-white/10 active:bg-white/10"
@@ -1040,6 +1095,26 @@ function PresetRow({
           );
         })}
       </div>
+
+      {slider && (
+        <>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={value}
+            aria-label={section.title}
+            onChange={(e) => onMorph(slider.key, e.target.valueAsNumber)}
+            className="gf-slider -mt-1"
+            style={style}
+          />
+          <div className="flex justify-between text-[0.6rem] uppercase tracking-wider text-white/25">
+            <span>{slider.low}</span>
+            <span>{slider.high}</span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
